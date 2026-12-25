@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Épha-R</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#141e45">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Épha-R"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-pleine.png">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#141e45;color:#fff;font:400 17px/1.45 system-ui,sans-serif}main{width:100%;max-width:380px}img{width:104px;height:104px;border-radius:22px;display:block}h1{font-size:46px;line-height:1;margin:20px 0 6px;font-weight:800}p{margin:0 0 22px;color:#dfe4f8}label{display:block;font-weight:600;margin-bottom:6px}input{width:100%;height:52px;border:0;border-radius:4px;padding:0 14px;font:inherit;color:#171d38;background:#fff}button{width:100%;height:52px;margin-top:12px;border:0;border-radius:4px;background:#f4b62c;color:#171d38;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.6}:focus-visible{outline:3px solid #fff;outline-offset:3px}#m{min-height:3em;margin:14px 0 0;color:#ffd9a0}form[hidden]{display:none}</style></head>
+<body><main><img src="icone-512.png" alt=""><h1>Épha-R</h1><p>La juste mesure des récoltes au Bénin</p>
+<form id="f" hidden><label for="c">Code d'accès</label><input id="c" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button id="b">Ouvrir</button></form><p id="m" role="status">Ouverture…</p></main>
+<script>{
+const SEL=Uint8Array.from(atob('AunThqNVz7kaH6KZGw5xZA=='),c=>c.charCodeAt(0)),TOURS=600000,$=i=>document.getElementById(i),ID='cle-'+btoa(String.fromCharCode(...SEL));
+/* la clé (jamais le code) reste dans cet appareil, non lisible par la page, pour ne demander le code qu'une fois */
+const base=()=>new Promise((o,n)=>{const r=indexedDB.open('ephar',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>o(r.result);r.onerror=()=>n(r.error)});
+const garde=async(v)=>{try{const d=await base();return await new Promise((o,n)=>{const s=d.transaction('k',v?'readwrite':'readonly').objectStore('k'),r=v?s.put(v,ID):s.get(ID);r.onsuccess=()=>o(r.result);r.onerror=()=>n(r.error)})}catch(e){return null}};
+const deriver=async c=>crypto.subtle.deriveKey({name:'PBKDF2',salt:SEL,iterations:TOURS,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+let paquet=null;const charger=async()=>paquet||(paquet=new Uint8Array(await(async r=>{if(!r.ok)throw Error('reseau');return r.arrayBuffer()})(await fetch('epha.bin'))));
+const ouvrir=async k=>{const d=await charger(),z=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12)),h=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text();document.open();document.write(h);document.close()};
+const dire=t=>{$('m').textContent=t},montrer=t=>{$('f').hidden=false;dire(t);$('c').focus()};
+$('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;dire('Vérification…');try{await charger()}catch(x){dire('Pas de connexion. Réessayez avec internet.');$('b').disabled=false;return}
+ try{const k=await deriver($('c').value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,''));await garde.call(null,null);const d=paquet;await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12));await garde(k);await ouvrir(k)}catch(x){dire('Code incorrect. Vérifiez chaque lettre.');$('b').disabled=false}};
+(async()=>{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});if(!window.crypto||!crypto.subtle||!window.DecompressionStream){dire('Ce navigateur est trop ancien. Mettez-le à jour, ou utilisez Chrome.');return}
+ const k=await garde();if(!k)return montrer('');try{await ouvrir(k)}catch(e){montrer(e.message==='reseau'||e instanceof TypeError?'Pas de connexion. Réessayez avec internet.':'Entrez le nouveau code.')}})();
+}</script></body></html>
