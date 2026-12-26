@@ -1,6 +1,6 @@
 /* Construction : chaque version associe une porte, un paquet vérifié et des icônes.
    Les URL immuables des paquets empêchent le mélange porte/paquet lors d'un déploiement. */
-const VERSION='23fbe7f1328321847b8eb397b41d43c66a076bad3fe27f0d2742bb64c0855d66',PORTE='f460e80218de96e79e349d8efcdf27d19d0909f2a6e04e4b2dc28688bca06cf3',C='epha-r-'+VERSION;
+const VERSION='9222fe92c312de3bffd5f7240822f575dcf2a4ea565772199a9b56a9383c8e98',PORTE='d1e92b31d4ad9ff7481f1564001ed3d65caf752042c41cf9bfbc164cf3e819cf',C='epha-r-'+VERSION;
 const BIN='epha-'+VERSION+'.bin',F=['index.html',BIN,'manifest.webmanifest','icone-192.png','icone-512.png','icone-pleine.png'];
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const verifie=async(r,h)=>{if(!r.ok||hex(await crypto.subtle.digest('SHA-256',await r.clone().arrayBuffer()))!==h)throw Error('Version incohérente')};
