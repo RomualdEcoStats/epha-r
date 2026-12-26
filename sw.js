@@ -1,6 +1,39 @@
-/* Garde l'appli dans l'appareil : en ligne, elle prend toujours la dernière version ; hors connexion, elle ouvre la copie gardée. */
-const C='epha-r-1',F=['./','index.html','epha.bin','manifest.webmanifest','icone-192.png','icone-512.png','icone-pleine.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('epha-r-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
- e.respondWith((async()=>{const c=await caches.open(C);try{const r=await fetch(e.request,{cache:'no-cache'});if(r.ok)c.put(e.request,r.clone());return r}catch(x){return(await c.match(e.request,{ignoreSearch:true}))||(e.request.mode==='navigate'?c.match('./'):Response.error())}})())});
+/* Construction : chaque version associe une porte, un paquet vérifié et des icônes.
+   Les URL immuables des paquets empêchent le mélange porte/paquet lors d'un déploiement. */
+const VERSION='23fbe7f1328321847b8eb397b41d43c66a076bad3fe27f0d2742bb64c0855d66',PORTE='f460e80218de96e79e349d8efcdf27d19d0909f2a6e04e4b2dc28688bca06cf3',C='epha-r-'+VERSION;
+const BIN='epha-'+VERSION+'.bin',F=['index.html',BIN,'manifest.webmanifest','icone-192.png','icone-512.png','icone-pleine.png'];
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const verifie=async(r,h)=>{if(!r.ok||hex(await crypto.subtle.digest('SHA-256',await r.clone().arrayBuffer()))!==h)throw Error('Version incohérente')};
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const c=await caches.open(C);
+ try{
+  const rs=await Promise.all(F.map(u=>fetch(new URL(u,self.registration.scope),{cache:'reload'})));
+  if(rs.some(r=>!r.ok))throw Error('Fichier absent');
+  await verifie(rs[0],PORTE);await verifie(rs[1],VERSION);
+  await Promise.all(F.map((u,i)=>c.put(new URL(u,self.registration.scope),rs[i])));
+ }catch(err){await caches.delete(C);throw err}
+ // Ce n'est qu'après téléchargement cohérent que la nouvelle version entre en service.
+ await self.skipWaiting();
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ // Retient au plus la version précédente pour permettre à une porte ancienne de
+ // récupérer son paquet chiffré ; les pages déjà déchiffrées ne sont pas révocables.
+ const prefix='epha-r-',old=(await caches.keys()).filter(x=>x.startsWith(prefix)&&x!==C);
+ await Promise.all(old.slice(0,-1).map(x=>caches.delete(x)));
+ await self.clients.claim();
+})()));
+self.addEventListener('fetch',e=>{
+ const u=new URL(e.request.url),scope=new URL(self.registration.scope);
+ if(e.request.method!=='GET'||u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname))return;
+ const relative=u.pathname.slice(scope.pathname.length);
+ // Cache-first cohérent : une nouvelle version arrivera via la mise à jour SW,
+ // pas en renouvelant indépendamment la porte et son paquet.
+ if(!F.includes(relative)&&!['','index.html'].includes(relative)&&!/^epha-[0-9a-f]{64}\.bin$/.test(relative))return;
+ e.respondWith((async()=>{
+  const c=await caches.open(C),p=(!relative||relative==='index.html')?'index.html':relative;
+  const target=new URL(p,self.registration.scope),r=await c.match(target);
+  if(r)return r;
+  const ancien=await caches.match(target);if(ancien)return ancien;
+  try{return await fetch(e.request,{cache:'no-cache'})}catch(x){return Response.error()}
+ })());
+});
